@@ -46,6 +46,9 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   td { padding: 6px 4px; border-top: 1px solid var(--border); }
   td.n { text-align: right; color: var(--muted); white-space: nowrap; }
+  .detail { margin-top: 10px; background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 14px; color: var(--text); }
+  .detail .k { color: var(--muted); margin-right: 6px; }
+  .detail div + div { margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -110,7 +113,7 @@
   </div>
 
   <p class="muted gap">
-    回车：没答时检查，答过后跳到下一个。<br />
+    回车：没答时检查，答过后跳到下一个。检查后会显示这个词的短语、语法、用法和例句。<br />
     拼错的词会进错词本，隔 1 天、3 天、10 天、30 天各复习一次，4 次都拼对就算掌握，中途拼错从头再来。错词本只保存在这台设备的浏览器里。
   </p>
 </main>
@@ -188,11 +191,33 @@
 
   // ---------- 词库 ----------
   const banks = {};
+  const detailIndex = {};
+
+  function detailRow(label, text) {
+    const d = document.createElement("div");
+    const k = document.createElement("span");
+    k.className = "k";
+    k.textContent = label;
+    d.append(k, document.createTextNode(text));
+    return d;
+  }
+  function detailBlock(w) {
+    const d = detailIndex[w];
+    if (!d) return null;
+    const box = document.createElement("div");
+    box.className = "detail";
+    if (Array.isArray(d.ph) && d.ph.length) box.append(detailRow("短语", d.ph.map((p) => p[0] + " " + p[1]).join("；")));
+    if (d.g) box.append(detailRow("语法", d.g));
+    if (d.u) box.append(detailRow("用法", d.u));
+    if (Array.isArray(d.ex) && d.ex[0]) box.append(detailRow("例句", d.ex[0] + " " + (d.ex[1] || "")));
+    return box.childNodes.length ? box : null;
+  }
   async function getBank(level) {
     if (!banks[level]) {
       const r = await fetch("words/" + level + ".json", { cache: "no-cache" });
       if (!r.ok) throw new Error("load failed");
       banks[level] = await r.json();
+      banks[level].days.forEach((day) => day.forEach((e) => { if (e[2]) detailIndex[e[0]] = e[2]; }));
     }
     return banks[level];
   }
@@ -244,9 +269,11 @@
     const [w, m] = order[i];
     fb.append(
       r.ok ? line("正确：" + w, "ok") : line("不对，你写的是 " + r.a + "，正确拼写是 " + w + "（已记入错词本）", "bad"),
-      line("意思：" + m, "muted")
+      line("意思：" + (detailIndex[w] && detailIndex[w].pos ? detailIndex[w].pos + " " : "") + m, "muted")
     );
     if (r.note) fb.append(line(r.note, "muted"));
+    const det = detailBlock(w);
+    if (det) fb.append(det);
   }
 
   function render() {
@@ -284,6 +311,9 @@
     note.textContent = "";
 
     if (m === "review") {
+      const levels = [...new Set(Object.values(store.mistakes).map((e) => e.level).filter(Boolean))];
+      await Promise.all(levels.map((l) => getBank(l).catch(() => null)));
+      if (mode !== "review") return;
       const due = dueWords();
       const all = allMistakeWords();
       if (due.length) {
