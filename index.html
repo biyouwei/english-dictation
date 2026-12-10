@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>英语单词听写</title>
+<style>
+  :root {
+    --bg: #fafaf9; --card: #ffffff; --text: #1c1c1a; --muted: #6b6b66;
+    --border: #e2e2dd; --accent: #2563eb; --ok: #15803d; --bad: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #1f1f1e; --text: #ededeb; --muted: #a3a39e;
+      --border: #34342f; --accent: #60a5fa; --ok: #4ade80; --bad: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  main { max-width: 560px; margin: 0 auto; padding: 32px 16px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .between { justify-content: space-between; }
+  .muted { color: var(--muted); font-size: 14px; }
+  button, select, input {
+    font: inherit; font-size: 15px; color: var(--text); background: transparent;
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
+  }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  input { flex: 1; min-width: 0; font-size: 17px; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .err { color: var(--bad); font-size: 13px; min-height: 20px; }
+  .fb { min-height: 60px; font-size: 17px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .gap { margin-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>英语单词听写</h1>
+  <div class="card">
+    <div class="row between">
+      <select id="list" aria-label="选择单词表"></select>
+      <span id="score" class="muted"></span>
+    </div>
+    <div class="row between gap">
+      <span id="prog" class="muted"></span>
+      <span id="mode" class="muted"></span>
+    </div>
+    <div class="row gap">
+      <button id="play" class="primary">▶ 播放</button>
+      <button id="slow">慢速</button>
+    </div>
+    <div class="row gap">
+      <input id="ans" type="text" placeholder="输入听到的单词" autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <button id="check">检查</button>
+    </div>
+    <div id="err" class="err"></div>
+    <div id="fb" class="fb"></div>
+    <div class="row gap">
+      <button id="prev">← 上一个</button>
+      <button id="next">下一个 →</button>
+      <button id="summary">查看结果</button>
+      <button id="retry">练错题和没答的</button>
+      <button id="restart">全部重新开始</button>
+    </div>
+    <p id="nosound" class="muted"></p>
+  </div>
+  <p class="muted gap">回车：没答时检查，答过后跳到下一个。</p>
+</main>
+<script src="words.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let words = [], order = [], i = 0, res = [], inputs = [], round = 1;
+
+  function shuffle(a) {
+    for (let k = a.length - 1; k > 0; k--) {
+      const j = Math.floor(Math.random() * (k + 1));
+      [a[k], a[j]] = [a[j], a[k]];
+    }
+    return a;
+  }
+
+  function speak(rate) {
+    if (!("speechSynthesis" in window)) {
+      $("nosound").textContent = "这个浏览器不支持语音播放，换 Chrome、Edge 或 Safari 试试。";
+      return;
+    }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(order[i][0]);
+    u.lang = "en-US";
+    u.rate = rate;
+    const v = speechSynthesis.getVoices().find((x) => x.lang && x.lang.startsWith("en"));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  }
+
+  function stats() {
+    const answered = res.filter((r) => r !== null).length;
+    const right = res.filter((r) => r && r.ok).length;
+    $("score").textContent = "答对 " + right + " / 已答 " + answered;
+  }
+
+  function line(text, cls) {
+    const d = document.createElement("div");
+    if (cls) d.className = cls;
+    d.textContent = text;
+    return d;
+  }
+
+  function showFb() {
+    const fb = $("fb");
+    fb.textContent = "";
+    const r = res[i];
+    if (!r) return;
+    const [w, m] = order[i];
+    fb.append(
+      r.ok ? line("正确：" + w, "ok") : line("不对，你写的是 " + r.a + "，正确拼写是 " + w, "bad"),
+      line("意思：" + m, "muted")
+    );
+  }
+
+  function render() {
+    $("prog").textContent = "第 " + (i + 1) + " / " + order.length + " 个" + (res[i] ? "（已答）" : "");
+    $("mode").textContent = round === 1 ? "全部单词" : "第 " + round + " 轮：错题和没答的";
+    $("ans").value = inputs[i] || "";
+    $("err").textContent = "";
+    showFb();
+    stats();
+    $("ans").focus();
+  }
+
+  function load(list) {
+    order = shuffle(list.slice());
+    i = 0;
+    res = order.map(() => null);
+    inputs = order.map(() => "");
+    render();
+  }
+
+  function start() {
+    round = 1;
+    words = WORD_LISTS[$("list").value].words;
+    load(words);
+  }
+
+  WORD_LISTS.forEach((l, k) => {
+    const o = document.createElement("option");
+    o.value = k;
+    o.textContent = l.day + "（" + l.words.length + " 个词）";
+    $("list").append(o);
+  });
+
+  $("list").onchange = start;
+  $("play").onclick = () => speak(0.9);
+  $("slow").onclick = () => speak(0.5);
+  $("ans").oninput = () => { $("err").textContent = ""; inputs[i] = $("ans").value; };
+  $("ans").onkeydown = (e) => { if (e.key === "Enter") (res[i] ? $("next") : $("check")).click(); };
+
+  $("check").onclick = () => {
+    const a = $("ans").value.trim().toLowerCase();
+    if (!a) { $("err").textContent = "先输入你听到的单词"; return; }
+    res[i] = { a, ok: a === order[i][0].toLowerCase() };
+    inputs[i] = a;
+    render();
+  };
+
+  $("next").onclick = () => { i = (i + 1) % order.length; render(); };
+  $("prev").onclick = () => { i = (i - 1 + order.length) % order.length; render(); };
+
+  $("summary").onclick = () => {
+    const fb = $("fb");
+    fb.textContent = "";
+    const right = res.filter((r) => r && r.ok).length;
+    const wrong = order.filter((w, k) => res[k] && !res[k].ok).map((w) => w[0]);
+    const skipped = order.filter((w, k) => res[k] === null).map((w) => w[0]);
+    fb.append(line("答对 " + right + " / " + order.length + "。"));
+    if (wrong.length) fb.append(line("拼错：" + wrong.join("，"), "bad"));
+    if (skipped.length) fb.append(line("没答：" + skipped.join("，"), "muted"));
+    if (!wrong.length && !skipped.length) fb.append(line("全部正确。", "ok"));
+  };
+
+  $("retry").onclick = () => {
+    const list = order.filter((w, k) => !res[k] || !res[k].ok);
+    if (!list.length) { $("err").textContent = "这一轮没有错题或没答的词"; return; }
+    round++;
+    load(list);
+  };
+
+  $("restart").onclick = start;
+
+  if ("speechSynthesis" in window) speechSynthesis.getVoices();
+  start();
+</script>
+</body>
+</html>
