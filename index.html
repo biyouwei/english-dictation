@@ -111,14 +111,13 @@
 
   <p class="muted gap">
     回车：没答时检查，答过后跳到下一个。<br />
-    拼错的词会进错词本，隔 1 天、2 天、4 天各复习一次，复习时连续拼对 4 次就算掌握。错词本只保存在这台设备的浏览器里。
+    拼错的词会进错词本，隔 1 天、3 天、10 天、30 天各复习一次，4 次都拼对就算掌握，中途拼错从头再来。错词本只保存在这台设备的浏览器里。
   </p>
 </main>
 <script>
   const $ = (id) => document.getElementById(id);
   const STORE_KEY = "dictation.v1";
-  const INTERVALS = [1, 2, 4];
-  const MASTER_AT = 4;
+  const INTERVALS = [1, 3, 10, 30];
   const LEVEL_NAMES = { a1: "入门 A1", a2: "初级 A2", b1: "中级 B1", b2: "中高级 B2", c1: "高级 C1" };
 
   // ---------- 存储 ----------
@@ -156,10 +155,10 @@
 
   // ---------- 错词本 ----------
   function recordWrong(w, zh) {
-    const e = store.mistakes[w] || { zh, wrong: 0, box: 0, due: todayStr(), level: store.level };
+    const e = store.mistakes[w] || { zh, wrong: 0, box: 0, due: addDays(todayStr(), INTERVALS[0]), level: store.level };
     e.wrong++;
     e.box = 0;
-    e.due = todayStr();
+    e.due = addDays(todayStr(), INTERVALS[0]);
     e.zh = zh;
     store.mistakes[w] = e;
     saveStore();
@@ -167,14 +166,15 @@
   function recordReviewRight(w) {
     const e = store.mistakes[w];
     if (!e) return false;
+    if (e.due > todayStr()) return "early";
     e.box++;
-    if (e.box >= MASTER_AT) {
+    if (e.box >= INTERVALS.length) {
       delete store.mistakes[w];
       store.mastered++;
       saveStore();
       return "mastered";
     }
-    e.due = addDays(todayStr(), INTERVALS[e.box - 1]);
+    e.due = addDays(todayStr(), INTERVALS[e.box]);
     saveStore();
     return e.due;
   }
@@ -290,7 +290,7 @@
         note.textContent = "今天要复习 " + due.length + " 个错词。拼对会往后推迟复习，拼错会重新开始。";
         startList(due);
       } else if (all.length) {
-        note.textContent = "今天没有到期的错词。下面是提前复习全部 " + all.length + " 个错词。";
+        note.textContent = "今天没有到期的错词。下面是提前复习全部 " + all.length + " 个错词，拼对不改变原定的复习日期。";
         startList(all);
       } else {
         note.textContent = "错词本是空的。做“今日新词”时拼错的词会自动记进来。";
@@ -400,6 +400,7 @@
     } else if (mode === "review") {
       const out = recordReviewRight(w);
       if (out === "mastered") r.note = "这个词已经掌握，移出错词本。";
+      else if (out === "early") r.note = "提前复习不改变复习日期：" + md(store.mistakes[w].due);
       else if (out) r.note = "下次复习：" + md(out);
     }
     res[i] = r;
