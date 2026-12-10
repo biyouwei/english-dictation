@@ -113,7 +113,7 @@
   </div>
 
   <p class="muted gap">
-    回车：没答时检查，答过后跳到下一个。检查后会显示这个词的短语、语法、用法和例句。<br />
+    回车：没答时检查，答过后跳到下一个。切换到上一个或下一个词时会自动播放读音。检查后会显示这个词的短语、语法、用法和例句。<br />
     拼错的词会进错词本，隔 1 天、3 天、10 天、30 天各复习一次，4 次都拼对就算掌握，中途拼错从头再来。错词本只保存在这台设备的浏览器里。
   </p>
 </main>
@@ -439,8 +439,8 @@
     render();
   };
 
-  $("next").onclick = () => { if (!order.length) return; i = (i + 1) % order.length; render(); };
-  $("prev").onclick = () => { if (!order.length) return; i = (i - 1 + order.length) % order.length; render(); };
+  $("next").onclick = () => { if (!order.length) return; i = (i + 1) % order.length; render(); speak(0.9); };
+  $("prev").onclick = () => { if (!order.length) return; i = (i - 1 + order.length) % order.length; render(); speak(0.9); };
 
   $("summary").onclick = () => {
     const fb = $("fb");
