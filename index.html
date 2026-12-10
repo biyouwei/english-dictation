@@ -147,16 +147,36 @@
 
   function start() {
     round = 1;
-    words = WORD_LISTS[$("list").value].words;
+    words = DAYS[$("list").value];
     load(words);
   }
 
-  WORD_LISTS.forEach((l, k) => {
+  function dayIndexToday() {
+    const [y, m, d] = START_DATE.split("-").map(Number);
+    const startUtc = Date.UTC(y, m - 1, d);
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.floor((todayUtc - startUtc) / 86400000);
+  }
+
+  function dateLabel(k) {
+    const [y, m, d] = START_DATE.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + k));
+    return (dt.getUTCMonth() + 1) + "月" + dt.getUTCDate() + "日";
+  }
+
+  const todayIdx = dayIndexToday();
+  const lastOpen = Math.max(0, Math.min(todayIdx, DAYS.length - 1));
+  for (let k = lastOpen; k >= 0; k--) {
     const o = document.createElement("option");
     o.value = k;
-    o.textContent = l.day + "（" + l.words.length + " 个词）";
+    o.textContent = "第 " + (k + 1) + " 天 · " + dateLabel(k) + (k === todayIdx ? "（今天）" : "");
     $("list").append(o);
-  });
+  }
+  $("list").value = lastOpen;
+  if (todayIdx >= DAYS.length) {
+    $("nosound").textContent = "词库里的词已经学完了，可以在上面选以前的天数复习。";
+  }
 
   $("list").onchange = start;
   $("play").onclick = () => speak(0.9);
