@@ -43,6 +43,8 @@
   .gap { margin-top: 14px; }
   .hidden { display: none; }
   .note { background: var(--soft); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+  .done { border: 1px solid var(--ok); color: var(--ok); border-radius: 12px; padding: 14px 20px; margin-bottom: 14px; font-size: 17px; font-weight: 600; }
+  .done span { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   td { padding: 6px 4px; border-top: 1px solid var(--border); }
   td.n { text-align: right; color: var(--muted); white-space: nowrap; }
@@ -54,6 +56,7 @@
 <body>
 <main>
   <h1>英语单词听写</h1>
+  <div id="doneBanner" class="done hidden" role="status">今日任务完成<span>今天的新词和错词复习都做完了，明天再来。</span></div>
 
   <div class="card">
     <div class="row between">
@@ -127,9 +130,9 @@
   function loadStore() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY));
-      if (s && typeof s === "object") return { level: s.level || null, mistakes: s.mistakes || {}, mastered: s.mastered || 0 };
+      if (s && typeof s === "object") return { level: s.level || null, mistakes: s.mistakes || {}, mastered: s.mastered || 0, daily: s.daily || null };
     } catch (e) {}
-    return { level: null, mistakes: {}, mastered: 0 };
+    return { level: null, mistakes: {}, mastered: 0, daily: null };
   }
   function saveStore() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {}
@@ -303,6 +306,26 @@
   }
 
   // ---------- 模式 ----------
+  // ---------- 今日任务 ----------
+  function dailyAnswered() {
+    if (!store.daily || store.daily.date !== todayStr()) store.daily = { date: todayStr(), answered: {} };
+    return store.daily.answered;
+  }
+  async function todayWords() {
+    const bank = await getBank(store.level);
+    const idx = daysBetween(bank.start, todayStr());
+    return idx >= 0 && idx < bank.days.length ? bank.days[idx] : [];
+  }
+  async function updateDone() {
+    let done = false;
+    try {
+      const list = await todayWords();
+      const answered = dailyAnswered();
+      done = list.every((e) => answered[e[0]]) && dueWords().length === 0;
+    } catch (e) {}
+    $("doneBanner").classList.toggle("hidden", !done);
+  }
+
   async function setMode(m) {
     mode = m;
     ["tabToday", "tabReview", "tabPast"].forEach((id) => $(id).classList.toggle("on", $(id).dataset.mode === m));
@@ -377,6 +400,7 @@
   function renderBook() {
     const entries = Object.entries(store.mistakes).sort((a, b) => b[1].wrong - a[1].wrong);
     const due = dueWords().length;
+    updateDone();
     $("bookInfo").textContent = "错词 " + entries.length + " 个 · 今天待复习 " + due + " 个 · 已掌握 " + store.mastered + " 个";
     $("tabReview").textContent = "复习错词" + (due ? "（" + due + "）" : "");
     const book = $("book");
@@ -405,6 +429,7 @@
     store.level = $("level").value;
     saveStore();
     $("firstTime").classList.add("hidden");
+    updateDone();
     setMode(mode === "review" ? "review" : mode);
   };
   ["tabToday", "tabReview", "tabPast"].forEach((id) => { $(id).onclick = () => setMode($(id).dataset.mode); });
@@ -425,6 +450,7 @@
     const [w, zh] = order[i];
     const ok = a === w.toLowerCase();
     const r = { a, ok };
+    if (mode === "today") { dailyAnswered()[w] = 1; saveStore(); }
     if (!ok) {
       recordWrong(w, zh);
     } else if (mode === "review") {
